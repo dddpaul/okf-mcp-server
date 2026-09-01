@@ -272,3 +272,36 @@ def test_pull_on_one_owner_does_not_block_another(
 
     assert fast_server is not None
     assert slow_still_blocked  # fast finished with the slow owner's pull mid-flight
+
+
+def test_on_access_refresh_reflects_head_advance_hash_and_commit(
+    make_bare_repo: Callable[..., GitRepoFixture],
+    tmp_path: Path,
+) -> None:
+    # Guard (ex-TASK-21): an organic A->B source advance served on-access past the
+    # TTL must return body B with a changed content_hash and an advanced
+    # served_commit -- never reuse the A snapshot under a moved HEAD.
+    source = make_bare_repo(FIXTURE_FILES, ref="main")
+    clock = FakeClock()
+    cache = _cache_for(source, tmp_path / "acme", clock, ttl=60)
+
+    def _hash(cache: OwnerCache) -> str:
+        for doc in cache.docs:
+            if doc.id == "gw-ref-1":
+                return doc.content_hash
+        raise AssertionError("reference doc gw-ref-1 not loaded")
+
+    async def scenario() -> tuple[str, str, str, str, str | None]:
+        await cache.load()
+        hash_a, body_a = _hash(cache), _reference_body(cache)
+        new_head = push_commit(source, {"docs/reference.md": CHANGED_REFERENCE_DOC})
+        clock.advance(70)  # 70s > ttl=60 -> on-access pull must fire
+        await cache.get_or_refresh(60)
+        return hash_a, body_a, new_head, _hash(cache), cache.commit
+
+    hash_a, body_a, new_head, hash_b, commit = asyncio.run(scenario())
+
+    assert "Body of the gateway reference doc." in body_a
+    assert "UPDATED gateway reference body." in _reference_body(cache)
+    assert hash_b != hash_a  # content identity advanced with HEAD
+    assert commit == new_head  # served_commit advanced to B
