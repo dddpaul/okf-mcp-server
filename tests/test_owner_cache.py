@@ -4,8 +4,9 @@ Every test is offline — ``file://`` bare-repo fixtures are the clone sources a
 a ``FakeClock`` drives TTL staleness deterministically (no sleeping on wall
 time). Covers: within-TTL requests do not re-pull, past-TTL requests reflect a
 pushed change, an unchanged tree reuses the built server, concurrent stale
-requests collapse to a single pull, and one owner's in-flight pull never blocks
-another owner.
+requests collapse to a single pull, one owner's in-flight pull never blocks
+another owner, and an on-access refresh past the TTL serves the advanced HEAD
+under a changed content hash and commit.
 """
 
 from __future__ import annotations
