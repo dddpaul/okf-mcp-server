@@ -35,6 +35,7 @@ GITIGNORE = REPO_ROOT / ".gitignore"
 CERTS_DIR = REPO_ROOT / "certs"
 
 _DIGEST_SUFFIX = re.compile(r"@sha256:[0-9a-f]{64}$")
+_LINE_CONTINUATION = re.compile(r"\\[ \t]*\r?\n")
 
 
 def _compose() -> dict[str, Any]:
@@ -66,25 +67,28 @@ def _split_volume(mount: str) -> tuple[str, str, str]:
 def _image_references(text: str) -> list[str]:
     """Return the registry image references in ``FROM`` / ``COPY --from=`` lines.
 
-    Flags such as ``--platform=`` are skipped, and references to an earlier
-    build stage (its ``AS`` alias or numeric index) are left out: those name a
-    local stage, not a registry image.
+    Backslash line continuations are joined first and flags such as
+    ``--platform=`` are skipped. References to an earlier build stage (its
+    ``AS`` alias, matched case-insensitively as BuildKit does, or its numeric
+    index) and to ``scratch`` are left out: none of them is a registry image.
     """
     refs: list[str] = []
-    stages: set[str] = set()
-    for line in text.splitlines():
+    stages: set[str] = {"scratch"}
+    for line in _LINE_CONTINUATION.sub(" ", text).splitlines():
         tokens = line.split()
         instruction = tokens[0].upper() if tokens else ""
         if instruction == "FROM":
             args = [tok for tok in tokens[1:] if not tok.startswith("--")]
-            if args and args[0] not in stages:
+            if args and args[0].lower() not in stages:
                 refs.append(args[0])
             if len(args) >= 3 and args[1].upper() == "AS":
-                stages.add(args[2])
+                stages.add(args[2].lower())
         elif instruction == "COPY":
             for tok in tokens[1:]:
                 source = tok.removeprefix("--from=")
-                if source != tok and source not in stages and not source.isdigit():
+                if source == tok or source.isdigit():
+                    continue
+                if source.lower() not in stages:
                     refs.append(source)
     return refs
 
@@ -146,6 +150,10 @@ _PIN = "@sha256:" + "0" * 64
             [],
         ),
         (f"FROM py{_PIN} AS build\nFROM build\nCOPY --from=0 /a /a\n", []),
+        (f"FROM py{_PIN} as Build\nCOPY --from=build /a /a\n", []),
+        ("FROM scratch\n", []),
+        ("COPY \\\n  --from=img:latest /a /a\n", ["img:latest"]),
+        (f"FROM \\\n  py{_PIN}\n", []),
     ],
 )
 def test_unpinned_image_reference_detection(

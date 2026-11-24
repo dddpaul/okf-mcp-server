@@ -6,8 +6,10 @@
 # and clones owner repos over the network); see README "Gateway".
 #
 # Both base images are pinned by their multi-arch index digest, so a rebuild
-# with no repo change is fully cached and keeps the same image id. Bump a pin
-# deliberately; README "Run it with Docker" has the digest lookup commands.
+# with no repo change is fully cached and keeps the same image content (for a
+# stable id on the containerd image store, see the provenance note in README
+# "Run it with Docker", which also has the digest lookup commands). Bump a pin
+# deliberately.
 FROM python:3.14-slim@sha256:22eafb370920ad8b429e0aec3fff433e0669968519f5d60469d83729c138b28b
 
 # git is required at runtime: the gateway shallow-clones and fetches owner repos.
