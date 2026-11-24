@@ -216,6 +216,32 @@ service is already running, so it doubles as the redeploy command.
 > **manual** step. What the automated (offline) gate covers is `docker compose
 > config` plus file/content checks (see `tests/test_docker_packaging.py`).
 
+**Pinned base images.** The `Dockerfile` pins both base images by their
+multi-arch index digest: `FROM python:3.14-slim@sha256:…` and
+`COPY --from=ghcr.io/astral-sh/uv:<version>@sha256:…`. BuildKit therefore never
+re-resolves a floating tag: with no change in this repo, a rebuild is fully
+cached and keeps the same image id, so `docker compose up -d` leaves the running
+gateway alone. The image changes only when a pin is bumped (or the repo itself
+changes). To bump a pin, read the current index digest — the `Digest:` at the
+top of the output, not a per-platform manifest, so amd64 and arm64 both still
+build — and update the `FROM` / `COPY --from=` line:
+
+```sh
+docker buildx imagetools inspect python:3.14-slim
+docker buildx imagetools inspect ghcr.io/astral-sh/uv:<version>   # e.g. 0.13.9
+```
+
+`tests/test_docker_packaging.py` fails if any `FROM` / `COPY --from=` image
+reference lacks an `@sha256:` digest or uses `:latest`.
+
+> **containerd image store.** When `docker info` shows
+> `driver-type: io.containerd.snapshotter.v1`, BuildKit attaches a provenance
+> attestation that records build timestamps, and the image id is the digest of
+> the manifest list that wraps it. Each build then gets a new id even though the
+> image content is identical, and `docker compose up -d` recreates the gateway.
+> Build with `--provenance=false` (or set `BUILDX_NO_DEFAULT_ATTESTATIONS=1`) to
+> keep the id stable there. The classic image store needs neither.
+
 Health and lifecycle:
 
 ```sh

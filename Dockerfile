@@ -4,7 +4,13 @@
 # install from the frozen lock). The image installs the package and runs the
 # okf-mcp-gateway console script. Build/run is a manual step (pulls base images
 # and clones owner repos over the network); see README "Gateway".
-FROM python:3.14-slim
+#
+# Both base images are pinned by their multi-arch index digest, so a rebuild
+# with no repo change is fully cached and keeps the same image content (for a
+# stable id on the containerd image store, see the provenance note in README
+# "Run it with Docker", which also has the digest lookup commands). Bump a pin
+# deliberately.
+FROM python:3.14-slim@sha256:22eafb370920ad8b429e0aec3fff433e0669968519f5d60469d83729c138b28b
 
 # git is required at runtime: the gateway shallow-clones and fetches owner repos.
 RUN apt-get update \
@@ -12,7 +18,7 @@ RUN apt-get update \
  && rm -rf /var/lib/apt/lists/*
 
 # uv from its official image; no pip/poetry (project policy).
-COPY --from=ghcr.io/astral-sh/uv:latest /uv /usr/local/bin/uv
+COPY --from=ghcr.io/astral-sh/uv:0.13.9@sha256:d3b601f0c7b118bc1753febf7c41cc80981df678445e0254284eecf84db79a7d /uv /usr/local/bin/uv
 
 ENV UV_LINK_MODE=copy \
     UV_COMPILE_BYTECODE=1 \
