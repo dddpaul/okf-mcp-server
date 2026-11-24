@@ -1,10 +1,10 @@
 ---
 id: TASK-23
 title: Pin the Dockerfile's python and uv base images by digest
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-11-24T18:05:00Z'
-updated_date: '2026-11-24T18:37:00Z'
+updated_date: '2026-11-24T18:43:00Z'
 labels: []
 dependencies: []
 priority: medium
@@ -104,4 +104,12 @@ Commit: `b70a6c7` - task-23: note the containerd image store provenance caveat f
 AC #6 closed (user decision): pins verified by two --provenance=false builds giving the same id (sha256:b5c06d8f..., above); BUILDX_NO_DEFAULT_ATTESTATIONS=1 build 5 gave the same sha256:b5c06d8f6d7fc7d91419a3951d32b5a9084b05a32434794137ab250224fb0527. Default-flag ids on this containerd-store host differ only by the provenance attestation; README Docker section now carries that caveat and the two ways to turn it off. The deploying repo saw stable ids with plain docker build (classic image store, presumably), so pins alone cover it there.
 
 Commit: `da901ce` - task-23: handle continuations, stage-name case and scratch in the pin guard
+
+Commit: `dc4aa34` - task-23: drop comment and blank lines before joining continuations in the pin guard
+
+Review: APPROVED by task-reviewer at dc4aa34 (SCORE 10, 0 findings). Earlier passes: APPROVED 7 at cd6d929 (4 minor: README 'driver-type:' colon, Dockerfile comment overclaimed a stable id, parser ignored backslash continuations, stage aliases matched case-sensitively and scratch was flagged), fixed in da901ce; APPROVED 9 there (1 minor regression: a comment ending in a backslash swallowed the next line), fixed in dc4aa34 by dropping comment and blank lines before joining continuations, as Docker does.
+
+Final gate at dc4aa34: uv run mypy . clean, uv run ruff check . clean, DOCKER_CONFIG=<tmp, cliPluginsExtraDirs=/opt/homebrew/lib/docker/cli-plugins> uv run pytest -> 210 passed.
+
+Follow-ups, not done here (out of scope): (1) a deploying host on the containerd image store also needs --provenance=false or BUILDX_NO_DEFAULT_ATTESTATIONS=1 for a stable image id (README caveat added); (2) .devcontainer/Dockerfile still uses ghcr.io/astral-sh/uv:latest (Ralph infra).
 <!-- SECTION:NOTES:END -->
