@@ -234,6 +234,14 @@ docker buildx imagetools inspect ghcr.io/astral-sh/uv:<version>   # e.g. 0.13.9
 `tests/test_docker_packaging.py` fails if any `FROM` / `COPY --from=` image
 reference lacks an `@sha256:` digest or uses `:latest`.
 
+> **containerd image store.** When `docker info` shows
+> `driver-type io.containerd.snapshotter.v1`, BuildKit attaches a provenance
+> attestation that records build timestamps, and the image id is the digest of
+> the manifest list that wraps it. Each build then gets a new id even though the
+> image content is identical, and `docker compose up -d` recreates the gateway.
+> Build with `--provenance=false` (or set `BUILDX_NO_DEFAULT_ATTESTATIONS=1`) to
+> keep the id stable there. The classic image store needs neither.
+
 Health and lifecycle:
 
 ```sh
