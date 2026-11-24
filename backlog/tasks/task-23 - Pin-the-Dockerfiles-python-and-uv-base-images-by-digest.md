@@ -4,7 +4,7 @@ title: Pin the Dockerfile's python and uv base images by digest
 status: In Progress
 assignee: []
 created_date: '2026-11-24T18:05:00Z'
-updated_date: '2026-11-24T18:29:00Z'
+updated_date: '2026-11-24T18:37:00Z'
 labels: []
 dependencies: []
 priority: medium
@@ -102,4 +102,6 @@ Conclusion: the pins make the image content deterministic. On a containerd-image
 Commit: `b70a6c7` - task-23: note the containerd image store provenance caveat for stable image ids
 
 AC #6 closed (user decision): pins verified by two --provenance=false builds giving the same id (sha256:b5c06d8f..., above); BUILDX_NO_DEFAULT_ATTESTATIONS=1 build 5 gave the same sha256:b5c06d8f6d7fc7d91419a3951d32b5a9084b05a32434794137ab250224fb0527. Default-flag ids on this containerd-store host differ only by the provenance attestation; README Docker section now carries that caveat and the two ways to turn it off. The deploying repo saw stable ids with plain docker build (classic image store, presumably), so pins alone cover it there.
+
+Commit: `da901ce` - task-23: handle continuations, stage-name case and scratch in the pin guard
 <!-- SECTION:NOTES:END -->

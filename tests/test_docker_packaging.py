@@ -67,14 +67,18 @@ def _split_volume(mount: str) -> tuple[str, str, str]:
 def _image_references(text: str) -> list[str]:
     """Return the registry image references in ``FROM`` / ``COPY --from=`` lines.
 
-    Backslash line continuations are joined first and flags such as
+    Comment and blank lines are dropped and backslash line continuations are
+    then joined, as Docker's parser does, and flags such as
     ``--platform=`` are skipped. References to an earlier build stage (its
     ``AS`` alias, matched case-insensitively as BuildKit does, or its numeric
     index) and to ``scratch`` are left out: none of them is a registry image.
     """
     refs: list[str] = []
     stages: set[str] = {"scratch"}
-    for line in _LINE_CONTINUATION.sub(" ", text).splitlines():
+    kept = [
+        ln for ln in text.splitlines() if ln.strip() and not ln.lstrip().startswith("#")
+    ]
+    for line in _LINE_CONTINUATION.sub(" ", "\n".join(kept) + "\n").splitlines():
         tokens = line.split()
         instruction = tokens[0].upper() if tokens else ""
         if instruction == "FROM":
@@ -154,6 +158,8 @@ _PIN = "@sha256:" + "0" * 64
         ("FROM scratch\n", []),
         ("COPY \\\n  --from=img:latest /a /a\n", ["img:latest"]),
         (f"FROM \\\n  py{_PIN}\n", []),
+        ("# note \\\nFROM python:latest\n", ["python:latest"]),
+        ("COPY \\\n  # why\n\n  --from=img:latest /a /a\n", ["img:latest"]),
     ],
 )
 def test_unpinned_image_reference_detection(
