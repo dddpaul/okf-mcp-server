@@ -178,6 +178,12 @@ def test_compose_restart_policy_is_unless_stopped() -> None:
     assert _gateway_service()["restart"] == "unless-stopped"
 
 
+def test_compose_gateway_runs_an_init_as_pid_1() -> None:
+    # The gateway itself is not an init: without one, orphaned git processes
+    # are never reaped and pile up as zombies (TASK-24).
+    assert _gateway_service().get("init") is True
+
+
 def test_compose_publishes_8080() -> None:
     ports = [str(p) for p in _gateway_service()["ports"]]
     assert "8080:8080" in ports, ports

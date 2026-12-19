@@ -4,7 +4,8 @@ Every test is offline. The pure URL builder is exercised directly; ``clone_owner
 and ``fetch_and_reset`` are exercised against a fake ``subprocess.run`` so the
 exact git argument vectors are asserted without a live authenticated host, and
 the clean-remote invariant is also verified against a real ``file://`` clone by
-reading its ``.git/config``.
+reading its ``.git/config``. Every vector starts with the ``-c`` flags that keep
+git's auto-maintenance from detaching into an orphaned process (TASK-24).
 """
 
 from __future__ import annotations
@@ -22,11 +23,14 @@ from okf_mcp_server.gateway.git_source import (
     build_authenticated_url,
     clone_owner,
     fetch_and_reset,
+    head_commit,
 )
 from okf_mcp_server.gateway.registry import Credential
 
 CREDS = {"git.corp": Credential(token_env="OKF_TOK", token_user="x-token-auth")}
 ENV = {"OKF_TOK": "s3cr3t-token"}
+# git + flags that keep post-fetch auto-maintenance in the foreground.
+GIT = ["git", "-c", "gc.autoDetach=false", "-c", "maintenance.autoDetach=false"]
 
 
 def test_build_authenticated_url_injects_token_for_matching_host() -> None:
@@ -101,12 +105,12 @@ def test_clone_owner_injects_token_but_stores_clean_remote(
     clone_cmd, set_url_cmd = calls
     # The clone fetches from the authenticated URL...
     assert clone_cmd == [
-        "git", "clone", "--depth", "1", "--branch", "main",
+        *GIT, "clone", "--depth", "1", "--branch", "main",
         "https://x-token-auth:s3cr3t-token@git.corp/acme.git", str(dest),
     ]
     # ...then origin is reset to the CLEAN URL so no token persists (AC #5).
     assert set_url_cmd == [
-        "git", "-C", str(dest), "remote", "set-url", "origin",
+        *GIT, "-C", str(dest), "remote", "set-url", "origin",
         "https://git.corp/acme.git",
     ]
     assert not any("s3cr3t-token" in part for part in set_url_cmd)
@@ -139,11 +143,39 @@ def test_fetch_and_reset_fetches_from_authenticated_url(
 
     fetch_cmd, reset_cmd = calls
     assert fetch_cmd == [
-        "git", "-C", str(checkout), "fetch", "--depth", "1",
+        *GIT, "-C", str(checkout), "fetch", "--depth", "1",
         "https://x-token-auth:s3cr3t-token@git.corp/acme.git", "main",
     ]
     # The reset targets FETCH_HEAD and never touches the (clean) stored remote.
-    assert reset_cmd == ["git", "-C", str(checkout), "reset", "--hard", "FETCH_HEAD"]
+    assert reset_cmd == [*GIT, "-C", str(checkout), "reset", "--hard", "FETCH_HEAD"]
+
+
+def test_every_git_call_keeps_auto_maintenance_in_the_foreground(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Clone, set-url, fetch, reset and rev-parse all carry the no-detach flags.
+
+    Without them ``git fetch`` (git >= 2.47) forks ``git maintenance run
+    --auto --detach`` on every refresh, and the orphan becomes a zombie under
+    the gateway as PID 1.
+    """
+    calls = _record_runs(monkeypatch)
+    checkout = tmp_path / "acme"
+    url = "https://git.corp/acme.git"
+
+    clone_owner(url, "main", checkout, credentials=CREDS, env=ENV)
+    fetch_and_reset(checkout, "main", url, credentials=CREDS, env=ENV)
+    head_commit(checkout)
+
+    def subcommand(call: list[str]) -> str:
+        rest = call[len(GIT) :]
+        return rest[2] if rest[0] == "-C" else rest[0]
+
+    assert [subcommand(call) for call in calls] == [
+        "clone", "remote", "fetch", "reset", "rev-parse",
+    ]
+    assert all(call[: len(GIT)] == GIT for call in calls), calls
+    assert list(git_source.GIT_COMMAND) == GIT
 
 
 def test_clone_owner_redacts_token_from_git_failure(
