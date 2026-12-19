@@ -6,7 +6,7 @@ title: >-
 status: In Progress
 assignee: []
 created_date: '2026-12-19T11:30:34Z'
-updated_date: '2026-12-19T17:36:33Z'
+updated_date: '2026-12-19T17:44:31Z'
 labels: []
 dependencies: []
 priority: medium
@@ -93,4 +93,11 @@ Verification after the fix (image okf-mcp-gateway:t24-after built from the worki
 - compose: `docker compose -p okf24check -f docker-compose.yml -f <override image=t24-after> run --rm --no-deps gateway` -> PID 1: /sbin/docker-init -- sh -c ... ; project volume/network removed afterwards. `docker compose config` renders init: true.
 - uv run mypy . clean; uv run ruff check . clean; DOCKER_CONFIG=<tmp with cliPluginsExtraDirs> uv run pytest -> 212 passed (the real-git gateway integration tests exercise the -c flags end to end). Two lines at 89 chars (git_source.py docstring, test fake_run signature) were already 89 on master; untouched.
 - Out of scope, not done: redeploying the gateway on agentbox.
+
+Commit: `9a6bbac` - task-24: reap orphaned git processes and keep git auto-maintenance in the foreground
+
+Review pass 1: APPROVED 8 at 9a6bbac with 2 minor findings, both fixed in the next commit.
+(1) The gc.auto=0 claim was too broad. The reviewer's trace on host git 2.56.1 shows that -c gc.auto=0 makes fetch skip the maintenance child entirely. The README, the GIT_COMMAND comment and the test docstring now limit the fork-before-check / gc.auto=0-doesn't-help statements to git 2.47, the image's Debian git. The autoDetach flags give --no-detach on both versions.
+(2) The 89-char _run_git docstring line is rewrapped.
+Clarification of the earlier notes: the 'GIT_CONFIG gc.auto=0' and 'GIT_CONFIG ...autoDetach' runs set GIT_CONFIG_COUNT / GIT_CONFIG_KEY_n / GIT_CONFIG_VALUE_n env vars, which every git command reads. The reviewer confirmed the gc.auto=0 result separately with a -c run and GIT_TRACE2_EVENT, which showed one --detach region per fetch.
 <!-- SECTION:NOTES:END -->

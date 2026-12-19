@@ -30,11 +30,12 @@ from urllib.parse import quote, urlsplit, urlunsplit
 from .registry import Credential
 
 # Every git call runs post-fetch auto-maintenance in the foreground. By default
-# (autoDetach true) ``git fetch`` on git >= 2.47 ends with ``git maintenance run
-# --auto --detach``, which forks into the background before checking whether any
-# task is due. The forked git is orphaned to the container's PID 1 and, unless
-# something reaps it, lingers as a zombie: one per refresh. ``gc.auto=0`` does
-# not prevent that fork, so the detach itself is switched off.
+# (autoDetach true) ``git fetch`` ends with ``git maintenance run --auto
+# --detach``; on git 2.47 (the image's Debian git) that forks into the
+# background before checking whether any task is due, even with ``gc.auto=0``.
+# The forked git is orphaned to the container's PID 1 and, unless something
+# reaps it, lingers as a zombie: one per refresh. Switching the detach off works
+# on every git version, so that is what these flags do.
 GIT_COMMAND: tuple[str, ...] = (
     "git",
     "-c",
@@ -114,7 +115,8 @@ def _run_git(
         redact: Optional ``(secret, replacement)`` pair; on failure every
             occurrence of ``secret`` (the authenticated URL) in the command and
             captured output is replaced with ``replacement`` (the clean URL) so
-            the token never surfaces in a raised :class:`~subprocess.CalledProcessError`.
+            the token never surfaces in a raised
+            :class:`~subprocess.CalledProcessError`.
 
     Returns:
         The completed process.

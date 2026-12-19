@@ -250,15 +250,16 @@ leaking zombie `git` processes:
   process; the gateway (a Python server) would leave them as `<defunct>`
   zombies. Running the image without compose? Pass `docker run --init`.
 - **No detached auto-maintenance.** Every `git` call the gateway makes runs with
-  `-c gc.autoDetach=false -c maintenance.autoDetach=false`. From git 2.47 on,
-  each `git fetch` ends with `git maintenance run --auto --detach`. That forks a
-  background git before checking whether any maintenance is due, so without
-  these flags every refresh orphans one process. With them, auto-maintenance
+  `-c gc.autoDetach=false -c maintenance.autoDetach=false`. Each `git fetch`
+  ends with `git maintenance run --auto --detach`. On git 2.47 (the image's
+  Debian git) that forks a background git before checking whether any
+  maintenance is due, so without these flags every refresh orphans one process. With them, auto-maintenance
   still runs, in the foreground of the fetch, so git still repacks the cached
   checkouts when they need it; a refresh that triggers a real gc just takes
   longer.
-  `gc.auto=0` is not a substitute: it switches off the gc task, but the
-  background fork happens anyway.
+  `gc.auto=0` is not a substitute: on git 2.47 it switches off the gc task, but
+  the background fork happens anyway. (Newer git skips the maintenance run
+  entirely under `gc.auto=0`; the autoDetach flags work on both.)
 
 Either setting alone stops the zombies (measured: 20 refreshes left 20 zombies
 before, 0 with either). Keeping both means the flags stop the leak at its

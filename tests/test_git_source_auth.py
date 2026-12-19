@@ -155,7 +155,7 @@ def test_every_git_call_keeps_auto_maintenance_in_the_foreground(
 ) -> None:
     """Clone, set-url, fetch, reset and rev-parse all carry the no-detach flags.
 
-    Without them ``git fetch`` (git >= 2.47) forks ``git maintenance run
+    Without them ``git fetch`` (git 2.47, the image's git) forks ``git maintenance run
     --auto --detach`` on every refresh, and the orphan becomes a zombie under
     the gateway as PID 1.
     """
