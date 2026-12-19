@@ -3,10 +3,10 @@ id: TASK-24
 title: >-
   Gateway container reaps orphaned git processes and stops git detaching
   background maintenance
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-19T11:30:34Z'
-updated_date: '2026-12-19T17:44:31Z'
+updated_date: '2026-12-19T17:46:49Z'
 labels: []
 dependencies: []
 priority: medium
@@ -100,4 +100,14 @@ Review pass 1: APPROVED 8 at 9a6bbac with 2 minor findings, both fixed in the ne
 (1) The gc.auto=0 claim was too broad. The reviewer's trace on host git 2.56.1 shows that -c gc.auto=0 makes fetch skip the maintenance child entirely. The README, the GIT_COMMAND comment and the test docstring now limit the fork-before-check / gc.auto=0-doesn't-help statements to git 2.47, the image's Debian git. The autoDetach flags give --no-detach on both versions.
 (2) The 89-char _run_git docstring line is rewrapped.
 Clarification of the earlier notes: the 'GIT_CONFIG gc.auto=0' and 'GIT_CONFIG ...autoDetach' runs set GIT_CONFIG_COUNT / GIT_CONFIG_KEY_n / GIT_CONFIG_VALUE_n env vars, which every git command reads. The reviewer confirmed the gc.auto=0 result separately with a -c run and GIT_TRACE2_EVENT, which showed one --detach region per fetch.
+
+Commit: `54fc96d` - task-24: scope the gc.auto=0 note to git 2.47 and rewrap a long docstring line
+
+Commit: `b81842d` - task-24: rewrap the README maintenance bullet
+
+Review: APPROVED b81842df43314e25505d5ca30d438b2ecd7328ae (task-reviewer, SCORE 9, 0 blocking). Earlier passes: APPROVED 8 at 9a6bbac (gc.auto=0 claim too broad; 89-char docstring line), fixed in 54fc96d; APPROVED 8 there (one 107-char README line left by an edit), rewrapped in b81842d. Remaining minor, deliberately left: tests/test_git_source_auth.py:89 fake_run signature is 89 chars, predates this branch.
+
+Final gate at b81842d: mypy clean, ruff check clean, pytest 212 passed (with the DOCKER_CONFIG compose-plugin workaround on this host).
+
+Operator follow-up (out of scope, not done): redeploy the gateway on agentbox so it picks up init: true and the git flags; existing zombies go away when the old container is replaced.
 <!-- SECTION:NOTES:END -->
