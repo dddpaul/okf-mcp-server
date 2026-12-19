@@ -253,10 +253,10 @@ leaking zombie `git` processes:
   `-c gc.autoDetach=false -c maintenance.autoDetach=false`. Each `git fetch`
   ends with `git maintenance run --auto --detach`. On git 2.47 (the image's
   Debian git) that forks a background git before checking whether any
-  maintenance is due, so without these flags every refresh orphans one process. With them, auto-maintenance
-  still runs, in the foreground of the fetch, so git still repacks the cached
-  checkouts when they need it; a refresh that triggers a real gc just takes
-  longer.
+  maintenance is due, so without these flags every refresh orphans one
+  process. With them, auto-maintenance still runs, in the foreground of the
+  fetch, so git still repacks the cached checkouts when they need it; a refresh
+  that triggers a real gc just takes longer.
   `gc.auto=0` is not a substitute: on git 2.47 it switches off the gc task, but
   the background fork happens anyway. (Newer git skips the maintenance run
   entirely under `gc.auto=0`; the autoDetach flags work on both.)
