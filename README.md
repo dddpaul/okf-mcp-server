@@ -242,6 +242,29 @@ reference lacks an `@sha256:` digest or uses `:latest`.
 > Build with `--provenance=false` (or set `BUILDX_NO_DEFAULT_ATTESTATIONS=1`) to
 > keep the id stable there. The classic image store needs neither.
 
+**Init and git maintenance.** Two settings keep a long-running gateway from
+leaking zombie `git` processes:
+
+- **An init as PID 1.** The compose service sets `init: true`, so Docker's init
+  (tini) runs as PID 1 with the gateway as its child. tini reaps any orphaned
+  process; the gateway (a Python server) would leave them as `<defunct>`
+  zombies. Running the image without compose? Pass `docker run --init`.
+- **No detached auto-maintenance.** Every `git` call the gateway makes runs with
+  `-c gc.autoDetach=false -c maintenance.autoDetach=false`. Each `git fetch`
+  ends with `git maintenance run --auto --detach`. On git 2.47 (the image's
+  Debian git) that forks a background git before checking whether any
+  maintenance is due, so without these flags every refresh orphans one
+  process. With them, auto-maintenance still runs, in the foreground of the
+  fetch, so git still repacks the cached checkouts when they need it; a refresh
+  that triggers a real gc just takes longer.
+  `gc.auto=0` is not a substitute: on git 2.47 it switches off the gc task, but
+  the background fork happens anyway. (Newer git skips the maintenance run
+  entirely under `gc.auto=0`; the autoDetach flags work on both.)
+
+Either setting alone stops the zombies (measured: 20 refreshes left 20 zombies
+before, 0 with either). Keeping both means the flags stop the leak at its
+source and the init catches any other orphan.
+
 Health and lifecycle:
 
 ```sh

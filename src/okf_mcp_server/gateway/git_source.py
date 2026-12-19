@@ -29,6 +29,21 @@ from urllib.parse import quote, urlsplit, urlunsplit
 
 from .registry import Credential
 
+# Every git call runs post-fetch auto-maintenance in the foreground. By default
+# (autoDetach true) ``git fetch`` ends with ``git maintenance run --auto
+# --detach``; on git 2.47 (the image's Debian git) that forks into the
+# background before checking whether any task is due, even with ``gc.auto=0``.
+# The forked git is orphaned to the container's PID 1 and, unless something
+# reaps it, lingers as a zombie: one per refresh. Switching the detach off works
+# on every git version, so that is what these flags do.
+GIT_COMMAND: tuple[str, ...] = (
+    "git",
+    "-c",
+    "gc.autoDetach=false",
+    "-c",
+    "maintenance.autoDetach=false",
+)
+
 
 class CredentialError(RuntimeError):
     """Raised when a git host has a credential entry but its token env is unset.
@@ -92,12 +107,16 @@ def _run_git(
 ) -> subprocess.CompletedProcess[str]:
     """Run a git command, redacting an injected token from any failure output.
 
+    The command is :data:`GIT_COMMAND` followed by ``args``, so every git call
+    keeps auto-maintenance in the foreground.
+
     Args:
-        args: The full ``git`` argument vector.
+        args: The git arguments after ``git`` (e.g. ``["clone", ...]``).
         redact: Optional ``(secret, replacement)`` pair; on failure every
             occurrence of ``secret`` (the authenticated URL) in the command and
             captured output is replaced with ``replacement`` (the clean URL) so
-            the token never surfaces in a raised :class:`~subprocess.CalledProcessError`.
+            the token never surfaces in a raised
+            :class:`~subprocess.CalledProcessError`.
 
     Returns:
         The completed process.
@@ -107,7 +126,9 @@ def _run_git(
             token redacted when ``redact`` is given).
     """
     try:
-        return subprocess.run(args, check=True, capture_output=True, text=True)
+        return subprocess.run(
+            [*GIT_COMMAND, *args], check=True, capture_output=True, text=True
+        )
     except subprocess.CalledProcessError as exc:
         if redact is None:
             raise
@@ -157,12 +178,12 @@ def clone_owner(
         shutil.rmtree(dest)
     dest.parent.mkdir(parents=True, exist_ok=True)
     _run_git(
-        ["git", "clone", "--depth", "1", "--branch", ref, auth_url, str(dest)],
+        ["clone", "--depth", "1", "--branch", ref, auth_url, str(dest)],
         redact=(auth_url, url) if auth_url != url else None,
     )
     if auth_url != url:
         # Never persist the token: reset origin to the clean URL (AC: clean remote).
-        _run_git(["git", "-C", str(dest), "remote", "set-url", "origin", url])
+        _run_git(["-C", str(dest), "remote", "set-url", "origin", url])
     return dest
 
 
@@ -201,10 +222,10 @@ def fetch_and_reset(
     resolved_env = env if env is not None else os.environ
     auth_url = build_authenticated_url(url, credentials or {}, resolved_env)
     _run_git(
-        ["git", "-C", str(checkout), "fetch", "--depth", "1", auth_url, ref],
+        ["-C", str(checkout), "fetch", "--depth", "1", auth_url, ref],
         redact=(auth_url, url) if auth_url != url else None,
     )
-    _run_git(["git", "-C", str(checkout), "reset", "--hard", "FETCH_HEAD"])
+    _run_git(["-C", str(checkout), "reset", "--hard", "FETCH_HEAD"])
 
 
 def head_commit(checkout: Path) -> str:
@@ -223,11 +244,12 @@ def head_commit(checkout: Path) -> str:
     Raises:
         subprocess.CalledProcessError: If the ``git rev-parse`` invocation fails.
     """
-    result = _run_git(["git", "-C", str(checkout), "rev-parse", "HEAD"])
+    result = _run_git(["-C", str(checkout), "rev-parse", "HEAD"])
     return result.stdout.strip()
 
 
 __all__ = [
+    "GIT_COMMAND",
     "CredentialError",
     "build_authenticated_url",
     "clone_owner",

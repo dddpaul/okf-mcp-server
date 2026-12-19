@@ -16,6 +16,9 @@ services:
     image: okf-mcp-gateway
     # Cross-platform keep-alive: restart after crash or host reboot.
     restart: unless-stopped
+    # Run Docker's init (tini) as PID 1 so any orphaned child process (e.g. a
+    # detached git) is reaped instead of lingering as a zombie under the gateway.
+    init: true
     ports:
       - "8080:8080"
     # Secrets: OKF_GATEWAY_TOKEN (north bearer) + OKF_GIT_TOKEN_* (south git).
